@@ -34,6 +34,7 @@ export function BenchmarkTab({ stats }: { stats: Stats | null }) {
     <div className="two-col">
       <section className="card">
         <header className="card-head"><h3>Retrieval</h3><span className="card-note">{bench.cases} questions · top 5</span></header>
+        <div className="table-scroll">
         <table className="metric-table">
           <thead><tr><th>Retriever</th><th>Recall@5</th><th>Hit@5</th><th>MRR</th></tr></thead>
           <tbody>
@@ -47,6 +48,7 @@ export function BenchmarkTab({ stats }: { stats: Stats | null }) {
             })}
           </tbody>
         </table>
+        </div>
         <p className="card-note">
           Vector search handles paraphrase; keyword search handles exact identifiers like request IDs and
           config keys. Fusing both beats either alone.

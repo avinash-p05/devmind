@@ -1,13 +1,15 @@
+import { FilePlus2, KeyRound } from "lucide-react";
 import { ChangeEvent, FormEvent, useState } from "react";
 import { getAdminToken, setAdminToken } from "@/api/client";
 import { devmindApi } from "@/api/endpoints";
-import type { IngestionJob } from "@/api/types";
+import type { IngestionJob, Stats } from "@/api/types";
 import { Badge } from "@/components/Badge";
+import { timeAgo } from "@/lib/format";
 
 const STEPS: IngestionJob["status"][] = ["queued", "processing", "completed"];
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-export function KnowledgeTab({ onIndexed }: { onIndexed: () => void }) {
+export function KnowledgeTab({ onIndexed, stats }: { onIndexed: () => void; stats: Stats | null }) {
   const [name, setName] = useState("runbooks/my-runbook.md");
   const [sourceType, setSourceType] = useState("");
   const [content, setContent] = useState("");
@@ -56,7 +58,7 @@ export function KnowledgeTab({ onIndexed }: { onIndexed: () => void }) {
   return (
     <div className="two-col">
       <form className="card form-card" onSubmit={submitDocument}>
-        <h3>Add a document</h3>
+        <h3><FilePlus2 aria-hidden size={18} /> Add a document</h3>
         <p className="card-note">
           Queued in Redis and indexed by the worker: parse → chunk → embed → store. The path decides
           the source type (e.g. <code>logs/</code>, <code>incidents/</code>, <code>.py</code>) unless you set it.
@@ -109,8 +111,19 @@ export function KnowledgeTab({ onIndexed }: { onIndexed: () => void }) {
         {jobError && <div className="alert">{jobError}</div>}
       </form>
 
+      <div className="stack">
+      <section className="card">
+        <h3>Ingestion queue</h3>
+        <p className="card-note">Redis queue drained by the worker container. Job counts cover the last 24 hours.</p>
+        <dl className="meta">
+          <div><dt>Waiting</dt><dd>{stats?.ingestion.pending ?? "—"}</dd></div>
+          <div><dt>Completed</dt><dd>{stats?.ingestion.jobs_by_status.completed ?? 0}</dd></div>
+          <div><dt>Failed</dt><dd>{stats?.ingestion.jobs_by_status.failed ?? 0}</dd></div>
+          <div><dt>Last indexed</dt><dd>{timeAgo(stats?.last_indexed_at ?? null)}</dd></div>
+        </dl>
+      </section>
       <section className="card form-card">
-        <h3>Admin token</h3>
+        <h3><KeyRound aria-hidden size={18} /> Admin token</h3>
         <p className="card-note">
           This is a public demo, so adding knowledge needs the admin token. Asking questions,
           incident analysis and the retrieval benchmark are open to everyone. The token stays in this
@@ -130,6 +143,7 @@ export function KnowledgeTab({ onIndexed }: { onIndexed: () => void }) {
           />
         </label>
       </section>
+      </div>
     </div>
   );
 }

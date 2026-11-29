@@ -1,3 +1,4 @@
+import { ListChecks, Siren } from "lucide-react";
 import { FormEvent, useState } from "react";
 import { devmindApi } from "@/api/endpoints";
 import type { IncidentAnalysis } from "@/api/types";
@@ -6,7 +7,7 @@ import { Badge } from "@/components/Badge";
 import { SourceList } from "@/components/SourceList";
 import { INCIDENT_EXAMPLES } from "./examples";
 
-export function IncidentTab({ services }: { services: string[] }) {
+export function IncidentTab({ services, onAnswered }: { services: string[]; onAnswered: () => void }) {
   const [service, setService] = useState(INCIDENT_EXAMPLES[0].service);
   const [severity, setSeverity] = useState(INCIDENT_EXAMPLES[0].severity);
   const [query, setQuery] = useState(INCIDENT_EXAMPLES[0].query);
@@ -22,6 +23,7 @@ export function IncidentTab({ services }: { services: string[] }) {
     setResult(null);
     try {
       setResult(await devmindApi.analyzeIncident({ query, service, severity, top_k: 5 }));
+      onAnswered();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Analysis failed");
     } finally {
@@ -32,7 +34,7 @@ export function IncidentTab({ services }: { services: string[] }) {
   return (
     <div className="two-col">
       <form className="card form-card" onSubmit={analyze}>
-        <h3>Describe the incident</h3>
+        <h3><Siren aria-hidden size={18} /> Describe the incident</h3>
         <p className="card-note">The agent searches incident reports, logs and code, then proposes a root cause with citations.</p>
         <div className="form-row">
           <label>
@@ -54,7 +56,7 @@ export function IncidentTab({ services }: { services: string[] }) {
         <button className="primary" disabled={loading || !query.trim() || !service.trim()} type="submit">
           {loading ? "Analyzing…" : "Analyze incident"}
         </button>
-        <div className="example-chips stacked">
+        <div className="try-list">
           <span className="example-caption">Try:</span>
           {INCIDENT_EXAMPLES.map((ex) => (
             <button
@@ -71,7 +73,7 @@ export function IncidentTab({ services }: { services: string[] }) {
 
       <section className="card">
         <header className="card-head">
-          <h3>Analysis</h3>
+          <h3><ListChecks aria-hidden size={18} /> Analysis</h3>
           {result && (
             <div className="badges">
               <Badge tone={result.confidence === "high" ? "good" : "warn"}>{result.confidence} confidence</Badge>

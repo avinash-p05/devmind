@@ -3,6 +3,7 @@ import { devmindApi } from "@/api/endpoints";
 import type { DocumentSummary, Stats } from "@/api/types";
 import { Badge } from "@/components/Badge";
 import { Empty } from "@/components/Empty";
+import { SourceTypeBar } from "@/components/SourceTypeBar";
 
 const PAGE = 50;
 
@@ -33,6 +34,14 @@ export function InventoryTab({ stats, refreshKey }: { stats: Stats | null; refre
 
   return (
     <div className="inventory">
+      <section className="card">
+        <header className="card-head">
+          <h3>By source type</h3>
+          <span className="card-note">{documents.length} documents</span>
+        </header>
+        {stats && <SourceTypeBar counts={stats.by_source_type} />}
+      </section>
+
       <section className="card">
         <header className="card-head">
           <h3>Services</h3>
@@ -73,10 +82,10 @@ export function InventoryTab({ stats, refreshKey }: { stats: Stats | null; refre
           <tbody>
             {visible.slice(0, shown).map((d) => (
               <tr key={d.id}>
-                <td className="source-path">{d.path}</td>
+                <td className="source-path" title={d.path}>{d.path}</td>
                 <td><Badge>{d.source_type}</Badge></td>
-                <td>{d.metadata.service ?? "—"}</td>
-                <td>{(d.content_length / 1000).toFixed(1)} kB</td>
+                <td data-label="Service">{d.metadata.service ?? "—"}</td>
+                <td data-label="Size">{(d.content_length / 1000).toFixed(1)} kB</td>
               </tr>
             ))}
           </tbody>

@@ -24,8 +24,11 @@ dev-mind.duckdns.org {
 		}
 	}
 
-	# Fingerprinted build assets never change.
+	# Fingerprinted build assets never change. Everything else (index.html, API) is revalidated
+	# on every load, so a new deploy shows up immediately instead of a cached old page.
 	header /assets/* Cache-Control "public, max-age=31536000, immutable"
+	@revalidate not path /assets/*
+	header @revalidate Cache-Control "no-cache"
 
 	reverse_proxy devmind:8000
 }
