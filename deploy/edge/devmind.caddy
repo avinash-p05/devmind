@@ -1,6 +1,6 @@
 # DevMind site for the server's shared edge proxy (Caddy).
 # deploy.sh keeps a copy in ~/devmind. Install / update: cp devmind.caddy ~/edge/sites/ && ~/edge/reload.sh
-devmind.duckdns.org {
+dev-mind.duckdns.org {
 	import access_log
 	import protect devmind
 	encode zstd gzip

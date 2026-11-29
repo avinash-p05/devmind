@@ -33,7 +33,7 @@ curl -fsSLO https://raw.githubusercontent.com/avinash-p05/devmind/master/deploy/
 cat > .env   # DB_PASSWORD, ADMIN_TOKEN, LLM_API_KEY (+ LLM_BASE_URL, LLM_MODEL), then chmod 600 .env
 ./deploy.sh
 
-# 4. Site on the edge proxy (DNS: devmind.duckdns.org -> the server)
+# 4. Site on the edge proxy (DNS: dev-mind.duckdns.org -> the server)
 cp devmind.caddy ~/edge/sites/ && ~/edge/reload.sh
 
 # 5. Index the bundled corpus once
