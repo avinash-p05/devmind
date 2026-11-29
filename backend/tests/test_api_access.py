@@ -2,12 +2,15 @@
 
 import pytest
 from fastapi import HTTPException
+from pydantic import SecretStr
 
-from app import main
+from app.core import security
+from app.core.config import get_settings
+from app.main import app
 
 
 def _paths() -> set[str]:
-    return set(main.app.openapi()["paths"])
+    return set(app.openapi()["paths"])
 
 
 def test_api_lives_under_api_prefix():
@@ -22,14 +25,19 @@ def test_repository_indexing_is_not_exposed():
 
 
 def test_admin_guard_is_open_without_a_configured_token(monkeypatch):
-    monkeypatch.setattr(main.settings, "admin_token", "")
-    main.require_admin(None)
+    monkeypatch.setattr(get_settings(), "admin_token", SecretStr(""))
+    security.ensure_admin(None)
 
 
 def test_admin_guard_rejects_missing_or_wrong_token(monkeypatch):
-    monkeypatch.setattr(main.settings, "admin_token", "s3cret")
+    monkeypatch.setattr(get_settings(), "admin_token", SecretStr("s3cret"))
     for given in (None, "", "wrong"):
         with pytest.raises(HTTPException) as error:
-            main.require_admin(given)
+            security.ensure_admin(given)
         assert error.value.status_code == 403
-    main.require_admin("s3cret")
+    security.ensure_admin("s3cret")
+
+
+def test_secrets_are_masked_in_settings():
+    rendered = repr(get_settings())
+    assert "test-key" not in rendered and "test:test@" not in rendered

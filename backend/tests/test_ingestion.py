@@ -1,7 +1,7 @@
 import pytest
 
-from app.ingestion.chunking import chunk_text, normalize
-from app.ingestion.parsers import classify, extract_metadata, parse_directory
+from app.services.ingestion.chunking import chunk_text, normalize
+from app.services.ingestion.parsers import classify, extract_metadata, parse_directory
 
 
 def test_short_text_is_one_chunk():

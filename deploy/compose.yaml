@@ -2,21 +2,25 @@
 #
 #   ~/edge      shared Caddy reverse proxy / API gateway on 80/443
 #   ~/platform  shared PostgreSQL (with pgvector) and Redis
-#   ~/devmind   this compose project (compose.yaml, .env, deploy.sh; no source code)
+#   ~/devmind   this folder (the repo's deploy/): compose.yaml, deploy.sh, devmind.caddy, .env
 #
-# No host ports. Both containers sit on the private network "app-devmind", shared only with
-# the edge proxy, platform-postgres and platform-redis:
+# Both containers sit on the private network "app-devmind", shared only with the edge proxy,
+# platform-postgres and platform-redis:
 #   - the edge proxy reaches the app as   devmind:8000
 #   - database                            platform-postgres:5432/devmind
 #   - ingestion queue                     platform-redis:6379 (keys "devmind:*")
+# Port 8000 is also published on 127.0.0.1 only (never the internet), for local use and checks.
 #
-# One-time setup: see deploy/DEPLOY.md.
+# Server: ./deploy.sh pulls the CI image (one-time setup in DEPLOY.md).
+# Laptop (platform running): cp ../.env.example .env && docker compose up -d --build
 name: devmind
 
 x-app: &app
   # Built and pushed by GitHub Actions (.github/workflows/ci.yml) on every push to master.
   # Roll back: IMAGE_TAG=<commit sha> in .env, then ./deploy.sh
   image: ghcr.io/avinash-p05/devmind:${IMAGE_TAG:-latest}
+  # Laptop only: docker compose up -d --build builds the same image from this checkout.
+  build: ..
   restart: unless-stopped
   environment:
     APP_ENV: production
@@ -27,6 +31,9 @@ x-app: &app
     LLM_BASE_URL: ${LLM_BASE_URL:-https://api.openai.com/v1}
     LLM_API_KEY: ${LLM_API_KEY:?Set LLM_API_KEY in .env}
     LLM_MODEL: ${LLM_MODEL:-gpt-4o-mini}
+    LLM_TIMEOUT_SECONDS: ${LLM_TIMEOUT_SECONDS:-30}
+    # Global cap on LLM calls per hour across all visitors (0 = no cap).
+    LLM_CALLS_PER_HOUR: ${LLM_CALLS_PER_HOUR:-20}
     EMBEDDING_PROVIDER: local
     MAX_COMPLETION_TOKENS: ${MAX_COMPLETION_TOKENS:-600}
     MIN_SCORE: ${MIN_SCORE:-0.60}
@@ -36,6 +43,8 @@ x-app: &app
 services:
   app:
     <<: *app
+    ports:
+      - "127.0.0.1:8000:8000"
     mem_limit: 1g
     networks:
       app-devmind:

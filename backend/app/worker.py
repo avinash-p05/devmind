@@ -3,17 +3,19 @@
 import asyncio
 import logging
 
-from app.db import SessionFactory, init_db
-from app.ingestion.parsers import parse_text
-from app.ingestion.pipeline import index_source
-from app.ingestion.queue import QUEUE, load_job, redis_client, update_job
-from app.schemas import DocumentCreate
+from redis.asyncio import Redis
+
+from app.db.session import SessionFactory, init_db
+from app.schemas.documents import DocumentCreate
+from app.services.ingestion.parsers import parse_text
+from app.services.ingestion.pipeline import index_source
+from app.services.ingestion.queue import QUEUE, load_job, redis_client, update_job
 
 MAX_ATTEMPTS = 3
 log = logging.getLogger("devmind.worker")
 
 
-async def process(redis, job_id: str) -> None:
+async def process(redis: Redis, job_id: str) -> None:
     job = await load_job(redis, job_id)
     if job is None:
         return

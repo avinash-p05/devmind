@@ -14,7 +14,9 @@ import random
 import shutil
 from pathlib import Path
 
-GOLD = Path(__file__).parents[1] / "data" / "corpus"
+from app.core.config import DATA_DIR
+
+GOLD = DATA_DIR / "corpus"
 
 SERVICES = [
     "api-gateway", "user-profile", "catalog-service", "shipping-service", "email-gateway",

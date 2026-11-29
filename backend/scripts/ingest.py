@@ -9,9 +9,9 @@ import json
 from dataclasses import asdict
 from pathlib import Path
 
-from app.db import SessionFactory, init_db
-from app.ingestion.parsers import parse_directory
-from app.ingestion.pipeline import index_sources
+from app.db.session import SessionFactory, init_db
+from app.services.ingestion.parsers import parse_directory
+from app.services.ingestion.pipeline import index_sources
 
 
 async def run(path: Path, batch_size: int) -> dict:

@@ -1,6 +1,6 @@
 import pytest
 
-from app.retrieval.reranker import reciprocal_rank_fusion, rerank, term_coverage
+from app.services.retrieval.reranker import reciprocal_rank_fusion, rerank, term_coverage
 
 
 def test_rrf_rewards_agreement_between_retrievers():

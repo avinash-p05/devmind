@@ -8,7 +8,7 @@ cd "$(dirname "$0")"
 # Refresh compose.yaml, the edge site file and this script from master, so the server never drifts.
 raw=https://raw.githubusercontent.com/avinash-p05/devmind/master/deploy
 curl -fsSL "$raw/compose.yaml" -o compose.yaml.new && mv compose.yaml.new compose.yaml
-curl -fsSL "$raw/edge/devmind.caddy" -o devmind.caddy.new && mv devmind.caddy.new devmind.caddy
+curl -fsSL "$raw/devmind.caddy" -o devmind.caddy.new && mv devmind.caddy.new devmind.caddy
 # Takes effect next run (mv swaps the file; this run keeps reading the old one).
 curl -fsSL "$raw/deploy.sh" -o deploy.sh.new && chmod +x deploy.sh.new && mv deploy.sh.new deploy.sh
 
@@ -17,7 +17,7 @@ if ! cmp -s devmind.caddy ~/edge/sites/devmind.caddy; then
 fi
 
 docker compose pull
-docker compose up -d --remove-orphans
+docker compose up -d --no-build --remove-orphans
 docker image prune -f > /dev/null
 
 echo "Waiting for DevMind to report healthy..."

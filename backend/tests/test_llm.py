@@ -1,7 +1,7 @@
 from types import SimpleNamespace
 
-from app import llm
-from app.config import get_settings
+from app.core.config import get_settings
+from app.services import llm
 
 
 class FakeCompletions:

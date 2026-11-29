@@ -77,7 +77,7 @@ retries.
 
 ## How the LLM is called
 
-`app/llm.py` is the only module that talks to a model:
+`app/services/llm.py` is the only module that talks to a model:
 
 - **One client for local and production.** Ollama exposes the same API as OpenAI, so a
   single `OpenAI(base_url, api_key)` client serves both. Local development points
@@ -97,7 +97,7 @@ retries.
 
 ## Agentic RAG (LangGraph)
 
-`app/agent/graph.py` runs these steps:
+`app/services/agent/graph.py` runs these steps:
 
 1. **route_question** - a rule-based router picks `code`, `logs`, `incident` or `docs`.
    It's deterministic and free; an LLM router would add a model call to every question.
@@ -114,7 +114,7 @@ retries.
 
 ## Retrieval pipeline
 
-`app/retrieval/hybrid.py`:
+`app/services/retrieval/hybrid.py`:
 
 - **Vector:** `embedding <=> query` (cosine) on an HNSW index, top 20.
 - **Keyword:** a generated, GIN-indexed `tsvector` over chunk text **plus the file path**
@@ -128,7 +128,7 @@ retries.
 
 ## Ingestion
 
-`app/ingestion/`: parse (Markdown, text, HTML, PDF, logs, code, YAML/JSON) -> classify the
+`app/services/ingestion/`: parse (Markdown, text, HTML, PDF, logs, code, YAML/JSON) -> classify the
 source type from its path -> extract metadata (title, service, incident ID, severity, git
 commit) -> chunk at ~1,000 characters with 150 of overlap, breaking on line boundaries -> embed in
 batches of 64 (one model call per batch) -> store. The path and title are prepended to each
@@ -140,7 +140,7 @@ Entry points: `POST /api/documents` (sync), `POST /api/ingestions` (Redis queue 
 
 ## Evaluation methodology
 
-`app/evaluation/` (metric definitions are pure functions in `metrics.py`):
+`app/services/evaluation/` (metric definitions are pure functions in `metrics.py`):
 
 | Metric | Definition |
 | --- | --- |
@@ -160,16 +160,29 @@ vocabulary with the questions but never contain the answers, so ranking has to b
 
 ## Run it
 
-```bash
-ollama pull llama3.2              # local LLM (https://ollama.com)
-cp .env.example .env              # inside Docker use LLM_BASE_URL=http://host.docker.internal:11434/v1
-docker compose up --build         # postgres, redis, worker, app (UI + API) on :8000
+DevMind uses the shared platform services (PostgreSQL with pgvector, Redis) from the
+`server-platform` repo, locally exactly as on the server. `deploy/` is the app module: the same
+folder is `~/devmind` on the server, and `deploy/compose.yaml` runs DevMind in both places.
 
-# index the 1,050-document evaluation corpus and run the benchmarks
-docker compose exec app python scripts/generate_corpus.py /tmp/corpus
-docker compose exec app python scripts/ingest.py /tmp/corpus
-docker compose exec app python scripts/evaluate.py --retrieval-only
-docker compose exec app python scripts/evaluate.py            # needs a configured LLM
+```bash
+# 1. Platform (in the server-platform folder), once
+docker network create app-devmind
+docker compose up -d --build                                  # platform-postgres (pgvector) + redis
+APP_DB_PASSWORD=devmind-local ./postgres/create-app-db.sh devmind
+docker exec platform-postgres psql -U postgres -d devmind -c 'CREATE EXTENSION IF NOT EXISTS vector'
+
+# 2. DevMind (in the deploy/ folder of this repo)
+ollama pull llama3.2                                          # local LLM (https://ollama.com)
+cd deploy
+cp ../.env.example .env                                       # DB_PASSWORD=devmind-local, ADMIN_TOKEN=...
+docker compose up -d --build                                  # app (UI + API) on localhost:8000 + worker
+
+# 3. Index the corpus and run the benchmarks
+# Scripts run in a one-off container (run --rm), so they never share the web app's memory.
+docker compose run --rm worker python scripts/ingest.py data/corpus
+docker compose run --rm worker sh -c "python scripts/generate_corpus.py /tmp/corpus && python scripts/ingest.py /tmp/corpus"   # optional: ~1,000 distractors
+docker compose run --rm worker python scripts/evaluate.py --retrieval-only
+docker compose run --rm worker python scripts/evaluate.py     # full agent: ~60 LLM calls, not capped
 ```
 
 Without Docker: `cd backend && uv sync --extra dev`, start Postgres (pgvector) and Redis,
@@ -196,6 +209,8 @@ retrieval benchmark stay public. Production deployment: [deploy/DEPLOY.md](deplo
 | `EMBEDDING_DIMENSION` | `384` | size of the pgvector column; changing it needs a re-index |
 | `MIN_SCORE` | `0.60` | guardrail; re-calibrate per embedding model |
 | `MAX_COMPLETION_TOKENS` | `600` | per-answer cap |
+| `LLM_CALLS_PER_HOUR` | `20` | LLM calls per clock hour, all visitors together (Redis counter); `0` = no cap. Over the cap the API returns 429 |
+| `EMBEDDING_THREADS` / `EMBEDDING_BATCH_SIZE` | `2` / `16` | CPU threads and texts per batch for the local embedding model; bound CPU and memory |
 | `ADMIN_TOKEN` | empty (open) | required for write endpoints when set; always set in production |
 
 ## Limitations and next steps

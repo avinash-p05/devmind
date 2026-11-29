@@ -7,32 +7,51 @@ results, see the [README](README.md).
 
 ```text
 backend/app/
-  config.py              settings (env vars): providers, chunking, MIN_SCORE
-  llm.py                 the only code that calls a model: chat() and embed() (Ollama / OpenAI)
-  db.py                  SQLAlchemy models, pgvector + full-text indexes, sessions
-  schemas.py             API request/response models
-  main.py                FastAPI routes (thin: each route calls one service function)
-  worker.py              Redis ingestion worker
-  ingestion/
-    parsers.py           file -> text + metadata, source-type classification
-    chunking.py          overlapping, line-aware chunking
-    pipeline.py          parse -> chunk -> embed (batched) -> store, with dedupe
-    queue.py             Redis job queue and job state
-  retrieval/
-    hybrid.py            vector search, keyword search, fusion
-    reranker.py          reciprocal rank fusion + term-coverage rerank
-  agent/
-    graph.py             LangGraph state machine
-    tools.py             retrieval tools and the route -> tools table
-    prompts.py           system prompt, templates, refusal text
-    service.py           agent state -> API responses (chat, incident analysis)
-  evaluation/
-    metrics.py           metric definitions (pure functions)
-    runner.py            runs the dataset through the retriever or the agent
+  main.py                app factory: middleware, LLM error handler, /api router, UI mount
+  worker.py              Redis ingestion worker (python -m app.worker)
+  core/
+    config.py            settings from env vars; secrets are SecretStr, no credentials in code
+    security.py          admin-token check (constant-time compare)
+  api/
+    router.py            mounts every route module under /api
+    deps.py              shared dependencies: DB session, Redis client, admin guard
+    routes/              thin HTTP layer, one module per area, each route calls a service
+      system.py          /health, /stats
+      documents.py       /documents, /ingestions
+      search.py          /search
+      agent.py           /chat, /incidents/analyze
+      evaluations.py     /evaluations
+  db/
+    models.py            SQLAlchemy tables, pgvector + full-text indexes
+    session.py           engine, sessions, schema creation
+  schemas/               API request/response models, one module per area (as api/routes)
+  services/              business logic, independent of HTTP
+    llm.py               the only code that calls a model: chat() and embed() (Ollama / OpenAI)
+    llm_quota.py         global hourly cap on LLM calls (Redis counter per clock hour)
+    stats.py             workspace statistics for the dashboard
+    ingestion/
+      parsers.py         file -> text + metadata, source-type classification
+      chunking.py        overlapping, line-aware chunking
+      pipeline.py        parse -> chunk -> embed (batched) -> store, with dedupe
+      queue.py           Redis job queue and job state
+    retrieval/
+      hybrid.py          vector search, keyword search, fusion
+      reranker.py        reciprocal rank fusion + term-coverage rerank
+    agent/
+      graph.py           LangGraph state machine
+      tools.py           retrieval tools and the route -> tools table
+      prompts.py         system prompt, templates, refusal text
+      service.py         agent state -> API responses (chat, incident analysis)
+    evaluation/
+      metrics.py         metric definitions (pure functions)
+      runner.py          runs the dataset through the retriever or the agent
 backend/scripts/         generate_corpus.py, ingest.py, evaluate.py
 backend/data/corpus/     hand-written gold sources
 backend/data/evaluation/ v1.jsonl dataset and generated reports
 ```
+
+Dependencies point one way: `api` -> `services` -> `db` / `core`. Routes never hold business
+logic, and services never import FastAPI, so the worker and the scripts reuse them directly.
 
 ## Data model
 

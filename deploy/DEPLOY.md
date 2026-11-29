@@ -27,17 +27,17 @@ docker network connect app-devmind platform-redis
 APP_DB_PASSWORD=<DB_PASSWORD> ~/platform/create-app-db.sh devmind
 docker exec platform-postgres psql -U postgres -d devmind -c 'CREATE EXTENSION IF NOT EXISTS vector'
 
-# 3. App folder: compose.yaml, deploy.sh and .env only
+# 3. App folder = this repo's deploy/ folder: compose.yaml, deploy.sh, devmind.caddy (+ .env)
 mkdir ~/devmind && cd ~/devmind
 curl -fsSLO https://raw.githubusercontent.com/avinash-p05/devmind/master/deploy/deploy.sh && chmod +x deploy.sh
-cat > .env   # DB_PASSWORD, ADMIN_TOKEN, LLM_API_KEY (+ LLM_BASE_URL, LLM_MODEL), then chmod 600 .env
-./deploy.sh
+cat > .env   # see .env.example in the repo root: DB_PASSWORD, ADMIN_TOKEN, LLM_* (hosted API); chmod 600 .env
+./deploy.sh                 # downloads compose.yaml and devmind.caddy, pulls the image, starts it
 
 # 4. Site on the edge proxy (DNS: dev-mind.duckdns.org -> the server)
 cp devmind.caddy ~/edge/sites/ && ~/edge/reload.sh
 
 # 5. Index the bundled corpus once
-docker compose exec app python scripts/ingest.py data/corpus
+docker compose run --rm worker python scripts/ingest.py data/corpus   # one-off container
 ```
 
 ## Updating and rolling back
@@ -51,6 +51,7 @@ echo IMAGE_TAG=<sha> >> .env && ./deploy.sh    # a specific commit
 
 - Adding documents and the full-agent benchmark need `ADMIN_TOKEN` (the UI has a field for it).
   Search, chat, incident analysis and the retrieval benchmark are public; chat and incident
-  analysis are limited to 10 requests per minute per IP at the edge.
-- The database is in the nightly `~/platform/backup.sh` dump with every other app.
+  analysis are limited to 10 requests per minute per IP at the edge, and to `LLM_CALLS_PER_HOUR`
+  (default 20) LLM calls per hour for all visitors together. Over that, the API answers 429.
+- The database is in the nightly platform backup (`~/platform/backup/backup.sh`) with every other app.
 - The LLM is any OpenAI-compatible API. Embeddings run locally in the container (bge-small, CPU).

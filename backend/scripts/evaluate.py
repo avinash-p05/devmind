@@ -9,11 +9,12 @@ import asyncio
 import json
 from pathlib import Path
 
-from app.db import SessionFactory, init_db
-from app.evaluation.runner import evaluate, load_dataset
-from app.llm import provider_info
+from app.core.config import DATA_DIR
+from app.db.session import SessionFactory, init_db
+from app.services.evaluation.runner import evaluate, load_dataset
+from app.services.llm import provider_info
 
-REPORT_DIR = Path(__file__).parents[1] / "data" / "evaluation"
+REPORT_DIR = DATA_DIR / "evaluation"
 
 
 async def run(dataset: str, top_k: int, retrieval_only: bool) -> dict:

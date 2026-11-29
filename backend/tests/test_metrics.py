@@ -1,6 +1,6 @@
 import pytest
 
-from app.evaluation import metrics
+from app.services.evaluation import metrics
 
 
 def test_recall_precision_and_reciprocal_rank():
