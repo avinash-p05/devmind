@@ -1,11 +1,13 @@
 import logging
+import secrets
 from contextlib import asynccontextmanager
 from uuid import UUID
 
 import openai
-from fastapi import Depends, FastAPI, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -14,8 +16,8 @@ from app.config import get_settings
 from app.db import Document, EvaluationRun, get_session, init_db
 from app.evaluation.runner import evaluate, load_dataset
 from app.ingestion import queue
-from app.ingestion.parsers import parse_directory, parse_text
-from app.ingestion.pipeline import index_source, index_sources
+from app.ingestion.parsers import parse_text
+from app.ingestion.pipeline import index_source
 from app.llm import provider_info
 from app.retrieval.hybrid import search
 from app.schemas import (
@@ -30,8 +32,6 @@ from app.schemas import (
     IncidentAnalysis,
     IncidentAnalyzeRequest,
     IngestionJob,
-    RepositoryIndexRequest,
-    RepositoryIndexResponse,
     SearchRequest,
     SearchResponse,
     SearchResult,
@@ -51,13 +51,29 @@ async def lifespan(app: FastAPI):
     await app.state.redis.aclose()
 
 
-app = FastAPI(title="DevMind API", version="1.0.0", lifespan=lifespan)
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=settings.cors_origins,
-    allow_methods=["*"],
-    allow_headers=["*"],
+app = FastAPI(
+    title="DevMind API",
+    version="1.0.0",
+    lifespan=lifespan,
+    docs_url="/api/docs",
+    redoc_url=None,
+    openapi_url="/api/openapi.json",
 )
+if settings.cors_origins:
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.cors_origins,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+router = APIRouter(prefix="/api")
+
+
+def require_admin(x_admin_token: str | None = Header(default=None)) -> None:
+    """Guards endpoints that write data or spend LLM calls. Empty ADMIN_TOKEN = open (local dev)."""
+    expected = settings.admin_token
+    if expected and not secrets.compare_digest((x_admin_token or "").encode(), expected.encode()):
+        raise HTTPException(status_code=403, detail="This action needs the admin token")
 
 
 @app.exception_handler(openai.APIError)
@@ -67,12 +83,12 @@ async def llm_unavailable(request: Request, error: openai.APIError) -> JSONRespo
     return JSONResponse(status_code=503, content={"detail": "LLM provider unavailable"})
 
 
-@app.get("/health", response_model=HealthResponse, tags=["system"])
+@router.get("/health", response_model=HealthResponse, tags=["system"])
 async def health() -> HealthResponse:
     return HealthResponse(status="ok", environment=settings.app_env, providers=provider_info())
 
 
-@app.get("/stats", response_model=StatsResponse, tags=["system"])
+@router.get("/stats", response_model=StatsResponse, tags=["system"])
 async def stats(session: AsyncSession = Depends(get_session)) -> StatsResponse:
     """What is indexed, ingestion queue state, configured models, and the latest benchmark."""
     return StatsResponse(**await workspace_stats(session, app.state.redis))
@@ -81,7 +97,13 @@ async def stats(session: AsyncSession = Depends(get_session)) -> StatsResponse:
 # ---------- ingestion ----------
 
 
-@app.post("/documents", response_model=DocumentOut, status_code=201, tags=["ingestion"])
+@router.post(
+    "/documents",
+    response_model=DocumentOut,
+    status_code=201,
+    tags=["ingestion"],
+    dependencies=[Depends(require_admin)],
+)
 async def create_document(
     payload: DocumentCreate, session: AsyncSession = Depends(get_session)
 ) -> DocumentOut:
@@ -92,7 +114,7 @@ async def create_document(
     return _document_out(document)
 
 
-@app.get("/documents", response_model=DocumentList, tags=["ingestion"])
+@router.get("/documents", response_model=DocumentList, tags=["ingestion"])
 async def list_documents(
     limit: int = Query(default=100, ge=1, le=5000), session: AsyncSession = Depends(get_session)
 ) -> DocumentList:
@@ -103,13 +125,19 @@ async def list_documents(
     return DocumentList(items=[_document_out(d) for d in documents], total=total or 0)
 
 
-@app.post("/ingestions", response_model=IngestionJob, status_code=202, tags=["ingestion"])
+@router.post(
+    "/ingestions",
+    response_model=IngestionJob,
+    status_code=202,
+    tags=["ingestion"],
+    dependencies=[Depends(require_admin)],
+)
 async def enqueue_document(payload: DocumentCreate) -> IngestionJob:
     """Async ingestion: queued in Redis and indexed by the worker."""
     return await queue.enqueue(app.state.redis, payload)
 
 
-@app.get("/ingestions/{job_id}", response_model=IngestionJob, tags=["ingestion"])
+@router.get("/ingestions/{job_id}", response_model=IngestionJob, tags=["ingestion"])
 async def ingestion_status(job_id: UUID) -> IngestionJob:
     job = await queue.get_job(app.state.redis, job_id)
     if job is None:
@@ -117,22 +145,10 @@ async def ingestion_status(job_id: UUID) -> IngestionJob:
     return job
 
 
-@app.post("/repositories/index", response_model=RepositoryIndexResponse, tags=["ingestion"])
-async def index_repository(
-    payload: RepositoryIndexRequest, session: AsyncSession = Depends(get_session)
-) -> RepositoryIndexResponse:
-    try:
-        sources = parse_directory(payload.path)
-    except FileNotFoundError as error:
-        raise HTTPException(status_code=400, detail=str(error)) from error
-    stats = await index_sources(session, sources, payload.batch_size)
-    return RepositoryIndexResponse(path=payload.path, **vars(stats))
-
-
 # ---------- retrieval and agent ----------
 
 
-@app.post("/search", response_model=SearchResponse, tags=["retrieval"])
+@router.post("/search", response_model=SearchResponse, tags=["retrieval"])
 async def search_chunks(
     payload: SearchRequest, session: AsyncSession = Depends(get_session)
 ) -> SearchResponse:
@@ -158,12 +174,12 @@ async def search_chunks(
     )
 
 
-@app.post("/chat", response_model=ChatResponse, tags=["agent"])
+@router.post("/chat", response_model=ChatResponse, tags=["agent"])
 async def chat(payload: ChatRequest, session: AsyncSession = Depends(get_session)) -> ChatResponse:
     return await ask(session, payload.query, payload.top_k)
 
 
-@app.post("/incidents/analyze", response_model=IncidentAnalysis, tags=["agent"])
+@router.post("/incidents/analyze", response_model=IncidentAnalysis, tags=["agent"])
 async def incident(
     payload: IncidentAnalyzeRequest, session: AsyncSession = Depends(get_session)
 ) -> IncidentAnalysis:
@@ -175,10 +191,14 @@ async def incident(
 # ---------- evaluation ----------
 
 
-@app.post("/evaluations/run", response_model=EvaluationRunResponse, tags=["evaluation"])
+@router.post("/evaluations/run", response_model=EvaluationRunResponse, tags=["evaluation"])
 async def run_evaluation(
-    payload: EvaluationRunRequest, session: AsyncSession = Depends(get_session)
+    payload: EvaluationRunRequest,
+    session: AsyncSession = Depends(get_session),
+    x_admin_token: str | None = Header(default=None),
 ) -> EvaluationRunResponse:
+    if not payload.retrieval_only:
+        require_admin(x_admin_token)  # the full agent run makes ~60 LLM calls
     try:
         cases = load_dataset(payload.dataset_version)
     except FileNotFoundError as error:
@@ -201,7 +221,7 @@ async def run_evaluation(
     return _evaluation_out(run)
 
 
-@app.get("/evaluations/{run_id}", response_model=EvaluationRunResponse, tags=["evaluation"])
+@router.get("/evaluations/{run_id}", response_model=EvaluationRunResponse, tags=["evaluation"])
 async def get_evaluation(
     run_id: UUID, session: AsyncSession = Depends(get_session)
 ) -> EvaluationRunResponse:
@@ -209,6 +229,12 @@ async def get_evaluation(
     if run is None:
         raise HTTPException(status_code=404, detail="evaluation run not found")
     return _evaluation_out(run)
+
+
+app.include_router(router)
+# The built frontend (Dockerfile copies it to ./static). Mounted last so /api/* wins.
+if settings.static_dir.is_dir():
+    app.mount("/", StaticFiles(directory=settings.static_dir, html=True), name="ui")
 
 
 def _document_out(document: Document) -> DocumentOut:

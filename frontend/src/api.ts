@@ -1,4 +1,24 @@
-export const apiBase = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8000";
+// Same origin: the API serves this UI in production; Vite proxies /api in development.
+const apiBase = "/api";
+const TOKEN_KEY = "devmind.adminToken";
+
+/** Admin token for write actions, kept in this browser only. */
+export function getAdminToken(): string {
+  try {
+    return localStorage.getItem(TOKEN_KEY) ?? "";
+  } catch {
+    return "";
+  }
+}
+
+export function setAdminToken(token: string) {
+  try {
+    if (token) localStorage.setItem(TOKEN_KEY, token);
+    else localStorage.removeItem(TOKEN_KEY);
+  } catch {
+    // storage blocked: the token just isn't remembered
+  }
+}
 
 export type SearchMode = "hybrid" | "vector" | "keyword";
 
@@ -79,17 +99,6 @@ export type DocumentSummary = {
   created_at: string;
 };
 
-export type RepositoryIndexResponse = {
-  path: string;
-  discovered: number;
-  indexed: number;
-  skipped_duplicates: number;
-  failed: number;
-  chunks: number;
-  duration_ms: number;
-  errors: string[];
-};
-
 type ModeMetrics = { recall_at_k: number; hit_rate_at_k: number; mrr: number };
 
 export type Stats = {
@@ -126,9 +135,13 @@ export type EvaluationRun = {
 
 /** JSON request helper: throws the API's `detail` message on non-2xx responses. */
 export async function api<T>(path: string, body?: unknown): Promise<T> {
+  const headers: Record<string, string> = {};
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  const token = getAdminToken();
+  if (token) headers["X-Admin-Token"] = token;
   const response = await fetch(`${apiBase}${path}`, {
     method: body === undefined ? "GET" : "POST",
-    headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+    headers,
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   if (!response.ok) {

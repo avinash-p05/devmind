@@ -1,0 +1,55 @@
+# DevMind: a self-contained app module for a server laid out as
+#
+#   ~/edge      shared Caddy reverse proxy / API gateway on 80/443
+#   ~/platform  shared PostgreSQL (with pgvector) and Redis
+#   ~/devmind   this compose project (compose.yaml, .env, deploy.sh; no source code)
+#
+# No host ports. Both containers sit on the private network "app-devmind", shared only with
+# the edge proxy, platform-postgres and platform-redis:
+#   - the edge proxy reaches the app as   devmind:8000
+#   - database                            platform-postgres:5432/devmind
+#   - ingestion queue                     platform-redis:6379 (keys "devmind:*")
+#
+# One-time setup: see deploy/DEPLOY.md.
+name: devmind
+
+x-app: &app
+  # Built and pushed by GitHub Actions (.github/workflows/ci.yml) on every push to master.
+  # Roll back: IMAGE_TAG=<commit sha> in .env, then ./deploy.sh
+  image: ghcr.io/avinash-p05/devmind:${IMAGE_TAG:-latest}
+  restart: unless-stopped
+  environment:
+    APP_ENV: production
+    DATABASE_URL: postgresql+asyncpg://devmind:${DB_PASSWORD:?Set DB_PASSWORD in .env}@platform-postgres:5432/devmind
+    REDIS_URL: redis://platform-redis:6379/0
+    ADMIN_TOKEN: ${ADMIN_TOKEN:?Set ADMIN_TOKEN in .env}
+    # Any OpenAI-compatible chat API (OpenAI, Groq, OpenRouter, ...).
+    LLM_BASE_URL: ${LLM_BASE_URL:-https://api.openai.com/v1}
+    LLM_API_KEY: ${LLM_API_KEY:?Set LLM_API_KEY in .env}
+    LLM_MODEL: ${LLM_MODEL:-gpt-4o-mini}
+    EMBEDDING_PROVIDER: local
+    MAX_COMPLETION_TOKENS: ${MAX_COMPLETION_TOKENS:-600}
+    MIN_SCORE: ${MIN_SCORE:-0.60}
+  networks:
+    app-devmind: {}
+
+services:
+  app:
+    <<: *app
+    mem_limit: 1g
+    networks:
+      app-devmind:
+        # The name the edge proxy uses: reverse_proxy devmind:8000
+        aliases: [devmind]
+
+  worker:
+    <<: *app
+    command: ["python", "-m", "app.worker"]
+    mem_limit: 768m
+    healthcheck:
+      disable: true
+
+networks:
+  # Created once per server; edge-caddy, platform-postgres and platform-redis join it too.
+  app-devmind:
+    external: true

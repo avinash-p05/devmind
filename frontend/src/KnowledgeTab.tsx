@@ -1,5 +1,5 @@
 import { ChangeEvent, FormEvent, useState } from "react";
-import { api, IngestionJob, RepositoryIndexResponse } from "./api";
+import { api, getAdminToken, IngestionJob, setAdminToken } from "./api";
 import { Badge } from "./ui";
 
 const STEPS: IngestionJob["status"][] = ["queued", "processing", "completed"];
@@ -11,9 +11,7 @@ export function KnowledgeTab({ onIndexed }: { onIndexed: () => void }) {
   const [content, setContent] = useState("");
   const [job, setJob] = useState<IngestionJob | null>(null);
   const [jobError, setJobError] = useState<string | null>(null);
-  const [folder, setFolder] = useState("/app/data/corpus");
-  const [folderResult, setFolderResult] = useState<RepositoryIndexResponse | null>(null);
-  const [folderError, setFolderError] = useState<string | null>(null);
+  const [token, setToken] = useState(getAdminToken);
   const [busy, setBusy] = useState(false);
 
   async function loadFile(event: ChangeEvent<HTMLInputElement>) {
@@ -48,21 +46,6 @@ export function KnowledgeTab({ onIndexed }: { onIndexed: () => void }) {
       }
     } catch (e) {
       setJobError(e instanceof Error ? e.message : "Ingestion failed");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function submitFolder(event: FormEvent) {
-    event.preventDefault();
-    setBusy(true);
-    setFolderError(null);
-    setFolderResult(null);
-    try {
-      setFolderResult(await api<RepositoryIndexResponse>("/repositories/index", { path: folder, batch_size: 64 }));
-      onIndexed();
-    } catch (e) {
-      setFolderError(e instanceof Error ? e.message : "Indexing failed");
     } finally {
       setBusy(false);
     }
@@ -124,29 +107,27 @@ export function KnowledgeTab({ onIndexed }: { onIndexed: () => void }) {
         {jobError && <div className="alert">{jobError}</div>}
       </form>
 
-      <form className="card form-card" onSubmit={submitFolder}>
-        <h3>Index a folder or repository</h3>
+      <section className="card form-card">
+        <h3>Admin token</h3>
         <p className="card-note">
-          Indexes every supported file under a path <strong>on the API server</strong>. In Docker the
-          hand-written gold corpus is at <code>/app/data/corpus</code>. Unchanged files are skipped by content hash.
+          This is a public demo, so adding knowledge needs the admin token. Asking questions,
+          incident analysis and the retrieval benchmark are open to everyone. The token stays in this
+          browser. Whole folders are indexed from the server with <code>scripts/ingest.py</code>.
         </p>
         <label>
-          Server path
-          <input onChange={(e) => setFolder(e.target.value)} required value={folder} />
+          Token
+          <input
+            autoComplete="off"
+            onChange={(e) => {
+              setToken(e.target.value);
+              setAdminToken(e.target.value.trim());
+            }}
+            placeholder="not needed when running locally"
+            type="password"
+            value={token}
+          />
         </label>
-        <button className="primary" disabled={busy || !folder.trim()} type="submit">Index folder</button>
-        {folderError && <div className="alert">{folderError}</div>}
-        {folderResult && (
-          <dl className="trace">
-            <div><dt>Discovered</dt><dd>{folderResult.discovered}</dd></div>
-            <div><dt>Indexed</dt><dd>{folderResult.indexed}</dd></div>
-            <div><dt>Duplicates skipped</dt><dd>{folderResult.skipped_duplicates}</dd></div>
-            <div><dt>Failed</dt><dd>{folderResult.failed}</dd></div>
-            <div><dt>Chunks</dt><dd>{folderResult.chunks}</dd></div>
-            <div><dt>Time</dt><dd>{(folderResult.duration_ms / 1000).toFixed(1)} s</dd></div>
-          </dl>
-        )}
-      </form>
+      </section>
     </div>
   );
 }

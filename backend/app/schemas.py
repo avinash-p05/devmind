@@ -52,22 +52,6 @@ class DocumentList(BaseModel):
     total: int
 
 
-class RepositoryIndexRequest(BaseModel):
-    path: str = Field(min_length=1, description="Directory on the API server to index")
-    batch_size: int = Field(default=64, ge=1, le=500)
-
-
-class RepositoryIndexResponse(BaseModel):
-    path: str
-    discovered: int
-    indexed: int
-    skipped_duplicates: int
-    failed: int
-    chunks: int
-    duration_ms: float
-    errors: list[str]
-
-
 class IngestionJob(BaseModel):
     id: UUID
     status: str  # queued | processing | retrying | completed | failed

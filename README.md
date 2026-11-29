@@ -135,8 +135,8 @@ batches of 64 (one model call per batch) -> store. The path and title are prepen
 chunk before embedding, so a chunk from the middle of a file still carries its context. Content
 hashes make re-ingestion idempotent.
 
-Entry points: `POST /documents` (sync), `POST /ingestions` (Redis queue + worker, 3 attempts),
-`POST /repositories/index` and `scripts/ingest.py` (a whole directory or repository).
+Entry points: `POST /api/documents` (sync), `POST /api/ingestions` (Redis queue + worker,
+3 attempts) and `scripts/ingest.py` (a whole directory or repository, run on the server).
 
 ## Evaluation methodology
 
@@ -163,21 +163,26 @@ vocabulary with the questions but never contain the answers, so ranking has to b
 ```bash
 ollama pull llama3.2              # local LLM (https://ollama.com)
 cp .env.example .env              # inside Docker use LLM_BASE_URL=http://host.docker.internal:11434/v1
-docker compose up --build         # postgres, redis, api :8000, worker, frontend :5173
+docker compose up --build         # postgres, redis, worker, app (UI + API) on :8000
 
 # index the 1,050-document evaluation corpus and run the benchmarks
-docker compose exec api python scripts/generate_corpus.py /tmp/corpus
-docker compose exec api python scripts/ingest.py /tmp/corpus
-docker compose exec api python scripts/evaluate.py --retrieval-only
-docker compose exec api python scripts/evaluate.py            # needs a configured LLM
+docker compose exec app python scripts/generate_corpus.py /tmp/corpus
+docker compose exec app python scripts/ingest.py /tmp/corpus
+docker compose exec app python scripts/evaluate.py --retrieval-only
+docker compose exec app python scripts/evaluate.py            # needs a configured LLM
 ```
 
 Without Docker: `cd backend && uv sync --extra dev`, start Postgres (pgvector) and Redis,
-then `uv run uvicorn app.main:app --reload` and `uv run python -m app.worker`.
+then `uv run uvicorn app.main:app --reload` and `uv run python -m app.worker`; for the UI,
+`cd frontend && npm install && npm run dev` (Vite on :5173 proxies `/api` to :8000).
 Tests: `uv run pytest` (no database, model download or API key needed) and `uv run ruff check .`.
 
-API docs: <http://localhost:8000/docs>. Main endpoints: `POST /chat`, `POST /search`,
-`POST /incidents/analyze`, `POST /ingestions`, `POST /repositories/index`, `POST /evaluations/run`.
+API docs: <http://localhost:8000/api/docs>. Main endpoints: `POST /api/chat`, `POST /api/search`,
+`POST /api/incidents/analyze`, `POST /api/ingestions`, `POST /api/evaluations/run`.
+
+When `ADMIN_TOKEN` is set, adding documents and the full-agent benchmark need the
+`X-Admin-Token` header (the UI has a field for it); search, chat, incident analysis and the
+retrieval benchmark stay public. Production deployment: [deploy/DEPLOY.md](deploy/DEPLOY.md).
 
 ## Configuration
 
@@ -191,6 +196,7 @@ API docs: <http://localhost:8000/docs>. Main endpoints: `POST /chat`, `POST /sea
 | `EMBEDDING_DIMENSION` | `384` | size of the pgvector column; changing it needs a re-index |
 | `MIN_SCORE` | `0.60` | guardrail; re-calibrate per embedding model |
 | `MAX_COMPLETION_TOKENS` | `600` | per-answer cap |
+| `ADMIN_TOKEN` | empty (open) | required for write endpoints when set; always set in production |
 
 ## Limitations and next steps
 

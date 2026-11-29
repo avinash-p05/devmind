@@ -1,4 +1,5 @@
 from functools import lru_cache
+from pathlib import Path
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -9,7 +10,13 @@ class Settings(BaseSettings):
     app_env: str = "development"
     database_url: str = "postgresql+asyncpg://devmind:devmind@localhost:5432/devmind"
     redis_url: str = "redis://localhost:6379/0"
-    api_cors_origins: str = "http://localhost:5173"
+    # Only needed when the UI runs on another origin; empty = same origin (production).
+    api_cors_origins: str = ""
+    # Required (X-Admin-Token header) to add documents or run the full agent benchmark.
+    # Leave empty for local development; production must set it.
+    admin_token: str = ""
+    # The built frontend, served at / when present.
+    static_dir: Path = Path("static")
 
     # ---- Chat model: any OpenAI-compatible API ----
     # Local development: Ollama (`ollama pull llama3.2`). Production: the OpenAI API, e.g.

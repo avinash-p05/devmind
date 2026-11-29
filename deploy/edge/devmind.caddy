@@ -1,0 +1,31 @@
+# DevMind site for the server's shared edge proxy (Caddy).
+# deploy.sh keeps a copy in ~/devmind. Install / update: cp devmind.caddy ~/edge/sites/ && ~/edge/reload.sh
+devmind.duckdns.org {
+	import access_log
+	import protect devmind
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+
+	# Every answer is a paid LLM call: 10 per minute per IP on top of the gateway limits.
+	rate_limit {
+		zone devmind_llm {
+			match {
+				path /api/chat /api/incidents/analyze
+			}
+			key {remote_host}
+			events 10
+			window 1m
+		}
+	}
+
+	# Fingerprinted build assets never change.
+	header /assets/* Cache-Control "public, max-age=31536000, immutable"
+
+	reverse_proxy devmind:8000
+}
