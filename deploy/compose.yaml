@@ -27,7 +27,7 @@ x-app: &app
     DATABASE_URL: postgresql+asyncpg://devmind:${DB_PASSWORD:?Set DB_PASSWORD in .env}@platform-postgres:5432/devmind
     REDIS_URL: redis://platform-redis:6379/0
     ADMIN_TOKEN: ${ADMIN_TOKEN:?Set ADMIN_TOKEN in .env}
-    # Any OpenAI-compatible chat API (OpenAI, Groq, OpenRouter, ...).
+    # Any OpenAI-compatible chat API (Gemini, OpenAI, Groq, ...).
     LLM_BASE_URL: ${LLM_BASE_URL:-https://api.openai.com/v1}
     LLM_API_KEY: ${LLM_API_KEY:?Set LLM_API_KEY in .env}
     LLM_MODEL: ${LLM_MODEL:-gpt-4o-mini}

@@ -80,7 +80,7 @@ model in Ollama. Reproduce with `python scripts/evaluate.py`; the per-question r
 
 The 4 wrong answers are model errors, not retrieval misses: the right source was retrieved,
 but the 3B model quoted the wrong log line or left out part of the answer. A larger model
-(e.g. `gpt-4o-mini` in production) is the expected fix.
+is the expected fix.
 
 **What the evaluation caught.** The first agent run reached recall@5 0.93. That is *below*
 the plain retriever (0.96), because fusing the routed tool's ranking with the general search
@@ -94,10 +94,10 @@ retries.
 
 `app/services/llm.py` is the only module that talks to a model:
 
-- **One client for local and production.** Ollama exposes the same API as OpenAI, so a
-  single `OpenAI(base_url, api_key)` client serves both. Local development points
-  `LLM_BASE_URL` at Ollama (`llama3.2`); production points it at `https://api.openai.com/v1`
-  (`gpt-4o-mini`). No code changes between the two.
+- **One client for local and production.** Ollama and Gemini expose the same API as OpenAI, so
+  a single `OpenAI(base_url, api_key)` client serves all of them. Local development points
+  `LLM_BASE_URL` at Ollama (`llama3.2`); production points it at Gemini's free tier
+  (`gemini-3.5-flash-lite`). Changing provider is a settings change, not a code change.
 - **Cached client.** The client owns an HTTP connection pool, so it is created once
   (`lru_cache`) instead of paying a TCP + TLS handshake on every request.
 - **Cost controls.** `temperature=0`, `max_completion_tokens` caps each answer, and a
@@ -254,9 +254,9 @@ retrieval benchmark stay public. Production deployment: [deploy/DEPLOY.md](deplo
 
 | Variable | Default | Notes |
 | --- | --- | --- |
-| `LLM_BASE_URL` | `http://localhost:11434/v1` (Ollama) | production: `https://api.openai.com/v1` |
-| `LLM_API_KEY` | `ollama` | production: your OpenAI key |
-| `LLM_MODEL` | `llama3.2` | production: `gpt-4o-mini` |
+| `LLM_BASE_URL` | `http://localhost:11434/v1` (Ollama) | production: `https://generativelanguage.googleapis.com/v1beta/openai/` |
+| `LLM_API_KEY` | `ollama` | production: your Gemini key |
+| `LLM_MODEL` | `llama3.2` | production: `gemini-3.5-flash-lite` |
 | `EMBEDDING_PROVIDER` | `local` | `local` = fastembed bge-small (CPU, free), or `openai` |
 | `OPENAI_EMBEDDING_MODEL` | `text-embedding-3-small` | called with `dimensions=EMBEDDING_DIMENSION` |
 | `EMBEDDING_DIMENSION` | `384` | size of the pgvector column; changing it needs a re-index |
