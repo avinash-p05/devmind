@@ -1,4 +1,4 @@
-// Shapes of the DevMind API (backend/app/schemas). Requests first, then responses.
+// Shapes of the DevMind API (backend-python/app/schemas, backend-node/src/schemas). Requests first, then responses.
 
 export type SearchMode = "hybrid" | "vector" | "keyword";
 

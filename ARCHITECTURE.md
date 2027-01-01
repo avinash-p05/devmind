@@ -1,12 +1,13 @@
 # DevMind Architecture
 
-This document explains how the backend is put together and why. For setup and measured
-results, see the [README](README.md).
+This document explains how the Python backend is put together and why. The Node.js backend has the
+same structure and design; [its README](backend-node/README.md) maps the files and lists the
+differences. For setup and measured results, see the [README](README.md).
 
 ## Module map
 
 ```text
-backend/app/
+backend-python/app/
   main.py                app factory: middleware, LLM error handler, /api router, UI mount
   worker.py              Redis ingestion worker (python -m app.worker)
   core/
@@ -45,9 +46,9 @@ backend/app/
     evaluation/
       metrics.py         metric definitions (pure functions)
       runner.py          runs the dataset through the retriever or the agent
-backend/scripts/         generate_corpus.py, ingest.py, evaluate.py
-backend/data/corpus/     hand-written gold sources
-backend/data/evaluation/ v1.jsonl dataset and generated reports
+backend-python/scripts/  generate_corpus.py, ingest.py, evaluate.py
+data/corpus/             hand-written gold sources
+data/evaluation/         v1.jsonl dataset and generated reports
 ```
 
 Dependencies point one way: `api` -> `services` -> `db` / `core`. Routes never hold business

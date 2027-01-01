@@ -4,8 +4,23 @@ DevMind answers engineering questions ("why did payment-service fail after v2.14
 "where is OAuth redirect validation implemented?") from a team's documentation, source
 code, configuration, logs and incident reports, with citations to the exact sources.
 
-**Stack:** Python, FastAPI, LangGraph, PostgreSQL + pgvector, Redis, OpenAI API (production)
-/ Ollama (local), fastembed, React, Docker Compose.
+**Stack:** Node.js (TypeScript, Express) or Python (FastAPI), LangGraph, PostgreSQL + pgvector,
+Redis, OpenAI API (production) / Ollama (local), local embeddings, React, Docker Compose.
+
+## Two backends, one frontend
+
+```text
+backend-node/     Node.js + TypeScript backend (this is what the server runs)
+backend-python/   the original FastAPI backend, same API
+frontend/         React UI, works with either backend
+data/             documents and evaluation set, shared by both
+deploy/           Docker Compose files
+```
+
+Both backends have the same endpoints, database tables, Redis queue and settings, and listen on
+port 8000, so run one at a time. The design below is the same in both. File paths such as `app/...`
+are those of `backend-python/`; [backend-node/README.md](backend-node/README.md) maps them to the
+TypeScript files, and explains how to run that version and what differs.
 
 ```mermaid
 flowchart LR
@@ -32,7 +47,7 @@ flowchart LR
 
 ## Retrieval results
 
-Measured on the curated evaluation set (`backend/data/evaluation/v1.jsonl`: 60 questions,
+Measured on the curated evaluation set (`data/evaluation/v1.jsonl`: 60 questions,
 54 answerable + 6 unanswerable) over a **1,050-document corpus (1,196 chunks)**, top-k = 5,
 local `bge-small-en-v1.5` embeddings. Reproduce with `python scripts/evaluate.py --retrieval-only`.
 
@@ -51,7 +66,7 @@ identifiers (`req-7f3a91`, `DB_POOL_SIZE`, `INC-2026-1187`). Recall by question 
 
 The same 60 questions run end to end through the LangGraph agent with a local **llama3.2 (3B)**
 model in Ollama. Reproduce with `python scripts/evaluate.py`; the per-question report is in
-`backend/data/evaluation/agent-report.json`.
+`data/evaluation/agent-report.json`.
 
 | Metric | Result |
 | --- | --- |
@@ -158,6 +173,40 @@ postmortem, runbooks, docs, TypeScript/Python code, YAML configs, logs and relea
 deploy records, ADRs, minor incidents and handlers across 15 services). They share
 vocabulary with the questions but never contain the answers, so ranking has to be good.
 
+## MCP server
+
+Both backends have one, with the same tools. This section describes the Python one; for Node.js see
+[backend-node/README.md](backend-node/README.md#mcp-server), and for the copy on the server
+[deploy/DEPLOY.md](deploy/DEPLOY.md#mcp-server).
+
+`app/mcp_server.py` exposes the agent's four retrieval tools (`search_knowledge_base`,
+`search_code`, `search_logs`, `search_incidents`) over the
+[Model Context Protocol](https://modelcontextprotocol.io), so Claude Code, Cursor or any other
+MCP client can search DevMind. The client's model chooses the tools and writes the answer;
+DevMind only searches, so these calls never use its LLM or the hourly quota.
+
+- **Same search as `/api/chat`.** Both call `app/services/agent/tools.py`.
+- **Read-only and local.** The client starts the server and talks to it over stdin/stdout. There
+  is no network port, so there is no authentication either; a remote (HTTP) version would need it.
+- **Weak matches are flagged.** `likely_relevant` uses the agent's `MIN_SCORE` threshold.
+
+Setup needs Postgres running with documents indexed (see [Run it](#run-it)). Put the settings in
+`backend-python/.env`, which is git-ignored:
+
+```
+DATABASE_URL=postgresql+asyncpg://devmind:<DB_PASSWORD>@localhost:5432/devmind
+LLM_API_KEY=unused
+```
+
+```bash
+cd backend-python
+# Once: download the embedding model (66 MB), so the first search doesn't have to wait for it.
+# If the download hangs at 0 bytes, set HF_HUB_DISABLE_XET=1 and retry.
+uv run python -c "from app.services.llm import embed; embed(['warm up'])"
+# Register the server with Claude Code (use the absolute path to backend-python/)
+claude mcp add devmind -- uv run --directory /path/to/DevMind/backend-python python -m app.mcp_server
+```
+
 ## Run it
 
 DevMind uses the shared platform services (PostgreSQL with pgvector, Redis) from the
@@ -179,13 +228,17 @@ docker compose up -d --build                                  # app (UI + API) o
 
 # 3. Index the corpus and run the benchmarks
 # Scripts run in a one-off container (run --rm), so they never share the web app's memory.
-docker compose run --rm worker python scripts/ingest.py data/corpus
-docker compose run --rm worker sh -c "python scripts/generate_corpus.py /tmp/corpus && python scripts/ingest.py /tmp/corpus"   # optional: ~1,000 distractors
-docker compose run --rm worker python scripts/evaluate.py --retrieval-only
-docker compose run --rm worker python scripts/evaluate.py     # full agent: ~60 LLM calls, not capped
+docker compose run --rm worker node dist/scripts/ingest.js data/corpus
+docker compose run --rm worker node dist/scripts/evaluate.js --retrieval-only --output /tmp/report.json
+docker compose run --rm worker node dist/scripts/evaluate.js --output /tmp/report.json   # full agent: ~60 LLM calls, not capped
 ```
 
-Without Docker: `cd backend && uv sync --extra dev`, start Postgres (pgvector) and Redis,
+This runs the Node.js backend. For the Python one, add `-f compose.yaml -f compose.python.yaml`
+after every `docker compose`, and run `python scripts/ingest.py` and `python scripts/evaluate.py`
+instead. To benchmark on the full corpus, first create the ~1,000 distractor documents with
+`python scripts/generate_corpus.py <folder>` (Python only), then ingest that folder.
+
+Without Docker, Node.js: see [backend-node/README.md](backend-node/README.md). Python: `cd backend-python && uv sync --extra dev`, start Postgres (pgvector) and Redis,
 then `uv run uvicorn app.main:app --reload` and `uv run python -m app.worker`; for the UI,
 `cd frontend && npm install && npm run dev` (Vite on :5173 proxies `/api` to :8000).
 Tests: `uv run pytest` (no database, model download or API key needed) and `uv run ruff check .`.

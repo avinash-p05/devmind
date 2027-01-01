@@ -17,7 +17,7 @@ name: devmind
 
 x-app: &app
   # Built and pushed by GitHub Actions (.github/workflows/ci.yml) on every push to master.
-  # Roll back: IMAGE_TAG=<commit sha> in .env, then ./deploy.sh
+  # Roll back: IMAGE_TAG=<commit sha> in .env, then ./deploy.sh (see DEPLOY.md)
   image: ghcr.io/avinash-p05/devmind:${IMAGE_TAG:-latest}
   # Laptop only: docker compose up -d --build builds the same image from this checkout.
   build: ..
@@ -53,7 +53,8 @@ services:
 
   worker:
     <<: *app
-    command: ["python", "-m", "app.worker"]
+    # WORKER_COMMAND is only for rolling back to an image from before the Node.js backend.
+    command: ${WORKER_COMMAND:-node dist/src/worker.js}
     mem_limit: 768m
     healthcheck:
       disable: true

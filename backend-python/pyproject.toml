@@ -21,6 +21,7 @@ dependencies = [
   "fastembed>=0.5,<1.0",
   "numpy>=1.26",
   "openai>=1.60,<3.0",
+  "mcp>=2.4,<3.0",
 ]
 
 [project.optional-dependencies]

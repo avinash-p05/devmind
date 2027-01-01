@@ -37,7 +37,7 @@ cat > .env   # see .env.example in the repo root: DB_PASSWORD, ADMIN_TOKEN, LLM_
 cp devmind.caddy ~/edge/sites/ && ~/edge/reload.sh
 
 # 5. Index the bundled corpus once
-docker compose run --rm worker python scripts/ingest.py data/corpus   # one-off container
+docker compose run --rm worker node dist/scripts/ingest.js data/corpus   # one-off container
 ```
 
 ## Updating and rolling back
@@ -45,6 +45,24 @@ docker compose run --rm worker python scripts/ingest.py data/corpus   # one-off 
 ```sh
 cd ~/devmind && ./deploy.sh                    # latest image
 echo IMAGE_TAG=<sha> >> .env && ./deploy.sh    # a specific commit
+```
+
+Images up to commit `e13c3b9` contain the Python backend, whose worker starts differently. To go
+back to one, set both lines in `.env`; the database needs no change:
+
+```sh
+IMAGE_TAG=e13c3b9c20c289b2d3fa6c03cdac88bf80b5c98c
+WORKER_COMMAND=python -m app.worker
+```
+
+## MCP server
+
+The image also contains the MCP server. It speaks stdio, so nothing is exposed to the internet: the
+client starts it over SSH, and SSH is the login. Each session gets its own short-lived container, so
+it cannot use up the memory of the live app.
+
+```sh
+claude mcp add devmind -- ssh <server> "cd devmind && docker compose run --rm -T worker node dist/src/mcp-server.js"
 ```
 
 ## Notes

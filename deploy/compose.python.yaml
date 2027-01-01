@@ -1,0 +1,18 @@
+# Run DevMind with the Python backend instead of the Node.js one. Same database, queue, settings
+# and port; this replaces the running containers.
+#
+#   docker compose -f compose.yaml -f compose.python.yaml up -d --build
+#
+# Laptop only: CI publishes the Node.js image, which is what the server runs.
+x-python: &python
+  image: devmind-python:local
+  build:
+    context: ..
+    dockerfile: Dockerfile.python
+
+services:
+  app:
+    <<: *python
+  worker:
+    <<: *python
+    command: ["python", "-m", "app.worker"]

@@ -1,4 +1,4 @@
-"""Application settings, read from environment variables (and backend/.env for local runs).
+"""Application settings, read from environment variables (and backend-python/.env locally).
 
 Credentials have no defaults in code: DATABASE_URL and LLM_API_KEY must be provided by the
 environment (deploy/.env with Docker). Secrets are SecretStr, so they never show up in logs,
@@ -11,9 +11,10 @@ from pathlib import Path
 from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-# backend/ (or /app in the container): holds data/corpus and data/evaluation.
-BASE_DIR = Path(__file__).resolve().parents[2]
-DATA_DIR = BASE_DIR / "data"
+BASE_DIR = Path(__file__).resolve().parents[2]  # backend-python/, or /app in the container
+# data/corpus and data/evaluation are shared with backend-node, so they live at the repo root.
+# The Docker image copies them next to the app instead (/app/data).
+DATA_DIR = BASE_DIR / "data" if (BASE_DIR / "data").is_dir() else BASE_DIR.parent / "data"
 
 
 class Settings(BaseSettings):
