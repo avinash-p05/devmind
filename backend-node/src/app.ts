@@ -37,7 +37,8 @@ export function createApp(redis: Redis) {
   app.use("/api", apiRouter(redis));
 
   // The built frontend (the Dockerfile copies it to ./static). Added last so /api/* wins.
-  if (existsSync(staticDir)) app.use(express.static(resolve(staticDir)));
+  // No Cache-Control from here: the edge proxy sets it, and two different values would conflict.
+  if (existsSync(staticDir)) app.use(express.static(resolve(staticDir), { cacheControl: false }));
 
   app.use(notFound);
   app.use(errorHandler);
